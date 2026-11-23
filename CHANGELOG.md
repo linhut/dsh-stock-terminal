@@ -5,6 +5,129 @@
 
 ## [Unreleased]
 
+## [v1.8.0] - 2026-11-23
+
+> 版本号说明：v1.7.0–v1.7.2 已由 9 月的另一条并行开发线发布（设置权威持久化、
+> 官网品牌图标、K 线零柱修复等），公开标签保留不重写。本次发布跳号至 **1.8.0**，
+> 并将两条开发线合流：吸收并行线 v1.7.2 的 K 线零柱防护，其余以本线
+> （0.2.x 双栈适配、33 项合规门禁、56 用例）为准。
+
+### 🚑 DSH 0.2.x 存活修复（核心）
+
+按 DSH **0.2.2-rc.5** 的官方包 `.d.ts` 契约逐项核对，修复两处会让插件在 0.2.x 上
+**整体失效**的接线问题：
+
+- **客户端硬依赖收敛**：`exports.inject` 从 `["slots","settingsScope","remote"]`
+  改为 `["slots"]`。`settingsScope` 在 0.2.x 已删除，cordis 会一直等待该服务，
+  导致 `apply` 永不执行（表现：皮肤与面板全部不出现，而非局部降级）。
+  `remote` 本就通过 `ctx.get("remote")` 软探测，不再声明为硬依赖。
+- **设置读法双栈**：新增 `configForms` 适配层——0.2.x 用
+  `ctx.configForms.get(entryId)`（`getSnapshot/subscribe/set`，带 revision 冲突保护），
+  0.1.x 回退 `ctx.get("settingsScope").bind()`。设置卡与面板控件统一经
+  `adoptConfig()/writeConfig()` 读写，消灭多处散落的双写逻辑。
+- **宿主设置注册双栈**：优先 `ctx.settings.configure({ auto: true })`（0.2.x 官方形态，
+  官方按 `Config` schema 自动生成配置页）；无 `configure` 时回退已移除的
+  `installSection`（0.1.x）。
+- **清单补齐 0.2.x 字段**：`dsh.manifestVersion: 1`、`engines.dsh`
+  （`>=0.1.2-rc.1 <0.3.0-0`）、`icon: assets/icon.svg`。
+
+### 🛡 合规检查 v2（21 → 33 项）
+
+- 删除失效映射（`settingsScope → dsh-client-ui-settings` 不再作为注入要求）
+- 新增：`pkg.manifest-version`、`pkg.engines-dsh`、`pkg.icon`、
+  `pkg.client-entry`（`exports["./client"]` 可解析）、
+  `pkg.client-bundle-id`（`__ModuleLoader__` id = 包名）、
+  `client.inject-minimal`（硬依赖白名单）、
+  `pkg.no-legacy-settings`（禁止硬注入 `settingsScope`）、
+  `docs.route-disclosure`（README 路由访问披露）、
+  `api.no-internal-route`（只允许业务路由，指标/调试端点禁止挂路由）、
+  `reliability.guard-wired`（熔断与指标模块必须真实接线）、
+  `storage.bounded`（存储 key 带版本、本地词典有上限且读取校验）、
+  `stream.sse-guard`（SSE 头 no-transform / 心跳 / 连接上限 / 客户端看门狗）
+- `pkg.settings-api-current` 改为要求 `configure({auto})`，`installSection` 仅作回退
+
+### ⚙️ 数据管线可靠性（P2）
+
+- **腾讯单点兜底**（P1）：腾讯行情缺失的符号逐符号回落新浪 `hq.sinajs.cn`——
+  美股 `gb_`（指数 `gb_$dji`）、港股 `rt_hk`、A股/深市/沪指同码；映射不确定的符号
+  （如 `hkHSI` 字母指数）**返回缺失而不是猜代码**。字段布局按 2026-11 实测样本对齐
+  （美股 `f[26]` 为昨收、A股无涨跌额需用昨收算），并作为黄金样本写进测试。
+  实测：屏蔽腾讯后 A股/深市/沪指/港股/美股个股/美指六类全部补齐，价格与腾讯侧一致。
+
+- **失败退避 + 熔断**（`lib/core/breaker.js`）：每个数据源独立计数，
+  连续失败 5 次开闸，退避阶梯 5s → 10s → 30s（封顶），到期放行**一次**半开探针；
+  探针失败立即重新开闸，成功则闭合并降一级。开闸期间**不产生网络请求**（快速失败），
+  行情按"该源无数据"降级，绝不影响其他源。
+- **上游统一护栏**：`runGuarded()` 包裹 tencent / binance / frankfurter / yahoo / sina
+  五类调用，成功与失败都记账；"多次形态/多端点重试"算**同一次逻辑调用**，
+  避免 CDN 抖动造成的假失败把源误判为不可用。
+- **观测指标**（`lib/core/metrics.js`）：每路由 `hits/misses`、每源 `ok/errors/avg ms`、
+  降级事件（`circuit-open`、`us-kline-yahoo-fallback`、`frankfurter-prev-miss`），
+  每 5 分钟一行 `info` 日志汇总（空闲周期不输出），**不挂任何 HTTP 端点**。
+- **运行态隔离**：`apply` 时清空缓存/熔断/指标窗口，热重载与多次 `apply` 不会带上上一轮的失败计数。
+- 腾讯行情按 60 符号分片并发（`TENCENT_BATCH_SIZE`），quotes 输入去重、
+  缓存键与符号顺序无关。
+
+### 📡 SSE 行情推送（P2「轮询时效」）
+
+- 新增只读路由 `GET /plugins/dsh-stock/api/stream?symbols=...`（`text/event-stream`）：
+  服务端**一个轮询循环**按"所有连接订阅的符号并集"拉取（与 `/quotes` 共享同一份缓存），
+  再按各连接订阅裁剪下发；因此两个标签页只产生一次上游请求。
+- 响应头按 SSE 规范带 `cache-control: no-cache, no-transform` + `x-accel-buffering: no`，
+  15s 心跳、订阅后立即推一次、连接上限 8（超出 429）、断连即回收连接并在最后一个连接
+  断开时停掉循环（不空转打上游）；插件卸载/热重载时统一 `disposeStreams()`。
+- 客户端 `createQuoteStream()`：连上即进入推送模式并暂停轮询请求；**看门狗 25s 收不到任何帧
+  就永久回退轮询**——把 0.2.2 默认 gzip 可能缓冲 SSE 的"正确性风险"降级为"最多晚 25s 的
+  性能问题"（验收 A4 仍然需要在真机确认，但已不再阻塞发布）。
+- 新增 `__streamStats()` 测试钩子（**不挂路由**，进程内可读），用于断言连接与循环的回收。
+
+### 🏷 包名迁移（ADR-5 / D1）
+
+- 包名从 `@linxin666/dsh-client-ui-skin-stock` 统一为 **`dsh-stock-terminal`**
+  （与仓库名、profile 依赖键、市场条目一致）。同步改动：
+  `package.json name`、`cordis.patch.yml` 的 `insert.name`、`skin.json package`、
+  客户端 `__ModuleLoader__.load({ id })` 与 CSS 标签 id、合规检查 `PLUGIN_PKG`、本地安装脚本。
+  **entry id 仍为 `ui-skin-stock`**（不变，profile 里同一条复用）。
+- ⚠️ 升级需清理旧接线（否则会同时存在两条 entry）：删旧依赖/旧目录 + 删 home patch 里的旧 name 行，
+  详见 README「从旧版本升级」。npm 尚未发布新名，registry 路径依旧不可用（git 源与本地脚本可用）。
+
+### 🔍 本地词典增量（P3）
+
+- 加入自选 / 在持仓里手工输入的品种沉淀到 `localStorage["dsh.stock.userDict.v1"]`，
+  联想时**本地优先**（同匹配度 +6 分），下拉标注「· 本地」。冷门代码在离线或代理异常时仍可搜到。
+- 上限 200 条（`USER_DICT_MAX`）按最近使用排序，重复加入前置而非堆积；
+  读取时逐字段校验（防手改/旧版本写坏），名称占位不覆盖已有名称。
+
+### 📝 文档
+
+- README 新增「路由与访问控制」：说明 4 条自定义路由不经 DSH Connection token 认证、
+  依赖同源护栏与参数边界，并给出 loopback 部署建议
+- 新增兼容性矩阵（1.7.x 双栈 / 1.6.x 仅 0.1.x）
+
+### 📦 测试（17 → 56 个用例）
+
+- 宿主端：新增 `configure` 与 `installSection` 两条路径的断言；分片、缓存键顺序无关、
+  输入去重；**熔断 5 次后快速失败不再打上游**、**熔断按源隔离**、「指标不挂路由」；
+  **腾讯空切片回退新浪**（用真实抓包的 GBK 字节做黄金样本）、腾讯齐全时不触发兜底、
+  双源全挂仍回 `ok:true` 空切片
+- 客户端：断言 `exports.inject` 只含 `slots`、设置读取优先 `configForms`
+- 新增 `tests/resilience.test.js`：退避阶梯逐级上升/封顶、半开单探针、按源隔离、
+  指标计数与汇总、`take` 清零（注入假时钟，毫秒级完成）
+- 新增 `tests/dict.test.js`：**从 bundle 原文抽取词典段放进 vm 执行**（测真实上线代码，
+  不另写等价实现）——加入即可搜到、本地优先、重复前置、上限截断、占位不覆盖名称、
+  真实 localStorage 往返恢复、市场标签推断
+- 新增 `tests/stream.test.js`：**真实 node:http 服务器 + 真实 socket** 订阅 `/stream`，
+  验证状态码/响应头（no-transform）/hello 与 quotes 帧/断连回收/8 连接上限 429/
+  多标签页命中同一缓存
+- 新增 `tests/stream-client.test.js`：抽取 `src/client/stream.ts` 进 vm，用假 EventSource +
+  假定时器验证看门狗回退、onerror 回退、坏帧容错、update 重建、dispose 幂等
+
+### 🐞 K 线零柱防护（吸收并行线 v1.7.2 的修复）
+
+- 开盘前/停牌期行情可能返回 `price=0 / open=0`，今日柱合并会把零柱写进序列，
+  把价格轴压扁成一条线、K 线图不可用。合并条件收紧为
+  `q.open > 0 && q.price > 0`（保留 `Number.isFinite` 防 NaN），并补回归断言。
+
 ## [v1.6.0] - 2026-09-08
 
 ### 🔧 宿主 1.3（0.1.3-alpha.2）API 适配核对整改（核心）

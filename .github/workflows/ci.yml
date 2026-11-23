@@ -3,10 +3,11 @@
 # Licensed under the MIT License. See the LICENSE file for details.
 
 # CI — 证明插件「真实可调用」（awesome-dsh-plugin 维护者 Checklist）：
-#   1. 合规检查（check:compliance，21 项）
+#   1. 合规检查（check:compliance，33 项）
 #   2. 产物自检（verify，含 node --check 语法 + files 白名单自洽）
 #   3. 单元测试（node --test：真实 apply → 注册路由 → 执行 handler → 断言）
 #   4. 打包 dry-run：确认发布 tarball 包含 lib/ 与皮肤元数据
+# Node 24 一并纳入：DSH 0.2.2+ 要求 >=24.9.0，提前暴露语法/API 兼容问题。
 
 name: ci
 
@@ -20,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [20, 22, 24]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Compliance check (21 items)
+      - name: Compliance check (33 items)
         run: npm run check:compliance
 
       - name: Verify package (prepare-equivalent)
@@ -56,6 +57,7 @@ jobs:
               'cordis.patch.yml',
               'screenshots.json',
               'assets/screenshot.png',
+              'assets/icon.svg',
               'package.json'
             ];
             const missing = required.filter((p) => !files.includes(p));

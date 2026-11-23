@@ -16,7 +16,7 @@
   ],
   "accent": "#e02e3d",
   "bodyAttr": "data-dsh-stock",
-  "package": "@linxin666/dsh-client-ui-skin-stock",
+  "package": "dsh-stock-terminal",
   "wiring": {
     "id": "ui-skin-stock",
     "bundleWired": true

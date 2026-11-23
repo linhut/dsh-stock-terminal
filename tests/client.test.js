@@ -17,16 +17,25 @@ const clientSrc = readFileSync(join(ROOT, "lib", "client.js"), "utf8");
 
 test("客户端 bundle 采用官方 ModuleLoader 形态", () => {
 	assert.match(clientSrc, /window\.__ModuleLoader__\.load\(\{/);
-	assert.match(clientSrc, /id:\s*["']@linxin666\/dsh-client-ui-skin-stock["']/);
+	assert.match(clientSrc, /id:\s*["']dsh-stock-terminal["']/);
 	assert.match(clientSrc, /factory:\s*\(require\)\s*=>/);
 });
 
-test("客户端声明需要的 cordis 服务（exports.inject 两侧一致）", () => {
-	assert.match(clientSrc, /exports\.inject\s*=\s*\["slots",\s*"settingsScope",\s*"remote"\]/);
+test("客户端硬依赖最小化：只注入 0.1/0.2 都存在的 slots", () => {
+	assert.match(clientSrc, /exports\.inject\s*=\s*\["slots"\]/);
+	// 0.2.x 已删除 settingsScope；写进 inject 会让整个插件停在等待态
+	assert.doesNotMatch(clientSrc, /exports\.inject\s*=\s*\[[^\]]*settingsScope/);
+	assert.doesNotMatch(clientSrc, /exports\.inject\s*=\s*\[[^\]]*"remote"/);
 });
 
 test("客户端应用入口存在（exports.apply）", () => {
 	assert.match(clientSrc, /exports\.apply\s*=\s*apply/);
+});
+
+test("K线今日柱合并要求 open>0 且 price>0（开盘前零柱防护）", () => {
+	// 开盘前/停牌期行情可能返回 price=0/open=0，零柱会压扁价格轴（另一线 v1.7.2 实测缺陷）
+	assert.match(clientSrc, /q\.open\s*>\s*0\s*&&\s*q\.price\s*>\s*0/,
+		"合并今日柱前必须拒绝零价行情");
 });
 
 test("动态行情/名称渲染使用 textContent（防 XSS 基线）", () => {
@@ -47,8 +56,13 @@ test("动态行情/名称渲染使用 textContent（防 XSS 基线）", () => {
 	}
 });
 
-test("客户端设置卡片走 slots + settingsScope（最新 UI 接线）", () => {
+test("设置卡走 slots + configForms（0.2.x），settingsScope 仅作 0.1.x 软回退", () => {
 	assert.match(clientSrc, /slots\.inject\(\s*["']settings\.section["']/);
-	assert.match(clientSrc, /settingsScope/);
+	// 0.2.x 官方读法：ctx.configForms.get(entryId) → getSnapshot/subscribe/set
+	assert.match(clientSrc, /get\(\s*["']configForms["']\s*\)/);
+	assert.match(clientSrc, /CONFIG_ENTRY_ID/);
+	assert.match(clientSrc, /configForm\.set\(/);
+	// 0.1.x 回退仍然保留，但只经 ctx.get（不是 inject）
+	assert.match(clientSrc, /get\(\s*["']settingsScope["']\s*\)/);
 	assert.match(clientSrc, /namespace:\s*["']dsh-stock["']/);
 });

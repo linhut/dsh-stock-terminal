@@ -7,8 +7,9 @@
  * install-local.mjs — 将 dsh-stock-terminal 本地安装到指定 DSH web profile。
  *
  * 为什么需要它（吸取教训 · 2026-08-19）：
- *   npm registry 上 @linxin666/dsh-client-ui-skin-stock 已被删除（E404），
- *   任何 dsh plugin add / pnpm add 都会失败；且中断的 install 会留下残缺
+ *   旧包名 @linxin666/dsh-client-ui-skin-stock 已被 npm 删除（E404）；自 1.7.0 起
+ *   包名统一为 dsh-stock-terminal，但新名**尚未发布到 npm**，任何
+ *   dsh plugin add <name> / pnpm add <name> 仍然会失败；且中断的 install 会留下残缺
  *   node_modules（文件缺失但 lockfile 显示 "up to date"），是上次事故的根因。
  *   本脚本完全绕过 npm registry：直接文件拷贝 + 写入 patch，绝不触发 install。
  *
@@ -38,11 +39,11 @@ const arg = (name, fallback) => {
 };
 const PROFILE = resolve(arg("--profile", join(homedir(), ".dsh", "profiles", "web")));
 const DISPOSE = args.includes("--dispose");
-const PKG_ID = "@linxin666/dsh-client-ui-skin-stock";
+const PKG_ID = "dsh-stock-terminal";
 const ENTRY_ID = "ui-skin-stock";
 const DEST = join(PROFILE, "node_modules", ...PKG_ID.split("/"));
 const HOME_PATCH = join(homedir(), ".dsh", "cordis.patch.yml");
-const REQUIRED = ["lib/client.js", "lib/index.js", "skin.json", "package.json", "screenshots.json", "assets/screenshot.png"];
+const REQUIRED = ["lib/client.js", "lib/index.js", "lib/core/metrics.js", "lib/core/breaker.js", "skin.json", "package.json", "screenshots.json", "assets/screenshot.png", "assets/icon.svg"];
 
 function g(s) { return "\x1b[32m" + s + "\x1b[0m"; }
 function r(s) { return "\x1b[31m" + s + "\x1b[0m"; }

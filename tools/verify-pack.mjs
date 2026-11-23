@@ -30,10 +30,14 @@ const REQUIRED = [
 	"cordis.patch.yml",
 	"package.json",
 	"screenshots.json",
-	"assets/screenshot.png"
+	"assets/screenshot.png",
+	"assets/icon.svg"
 ];
 
-const JS_FILES = ["lib/client.js", "lib/index.js", "tools/verify-pack.mjs"];
+// 清单 icon 字段的体积上限（DSH 清单规范：≤256KiB）
+const ICON_MAX_BYTES = 256 * 1024;
+
+const JS_FILES = ["lib/client.js", "lib/index.js", "lib/core/metrics.js", "lib/core/breaker.js", "tools/verify-pack.mjs"];
 
 const failures = [];
 
@@ -81,13 +85,61 @@ try {
 	check("pack.screenshots-covered", false, error.message);
 }
 
-// 5. 目录完整（assets 非空）
+// 5. 图标资产：清单 icon 必须可解析、体积合规、且在白名单内
+//    DSH 0.2.x 清单规范要求 icon 为包内相对路径且 ≤256KiB，市场列表页会直接取用。
+try {
+	const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+	const icon = typeof pkg.icon === "string" ? pkg.icon.trim() : "";
+	if (!icon) {
+		check("pack.icon", false, "package.json 缺少 icon 字段");
+	} else {
+		const iconPath = join(ROOT, icon);
+		const exists = existsSync(iconPath) && statSync(iconPath).isFile();
+		if (!exists) {
+			check("pack.icon", false, `${icon} 不存在`);
+		} else {
+			const size = statSync(iconPath).size;
+			const files = Array.isArray(pkg.files) ? pkg.files : [];
+			const covered = files.some((f) => icon === f || icon.startsWith(f + "/"));
+			const problems = [];
+			if (size > ICON_MAX_BYTES) problems.push(`体积 ${size}B 超过 256KiB`);
+			if (!covered) problems.push("files 白名单未覆盖");
+			check("pack.icon", problems.length === 0, problems.length === 0 ? `${icon} (${size}B)` : problems.join("；"));
+		}
+	}
+} catch (error) {
+	check("pack.icon", false, error.message);
+}
+
+// 6. 目录完整（assets 非空且截图/图标齐全）
 try {
 	const assetsDir = join(ROOT, "assets");
-	const entries = existsSync(assetsDir) ? readdirSync(assetsDir).filter((n) => /\.png$/i.test(n)) : [];
-	check("pack.assets", entries.length > 0, entries.length > 0 ? "assets/" + entries.join(",") : "assets 下无 png");
+	const all = existsSync(assetsDir) ? readdirSync(assetsDir) : [];
+	const shots = all.filter((n) => /\.(png|jpe?g|webp|gif)$/i.test(n));
+	const vectors = all.filter((n) => /\.svg$/i.test(n));
+	const ok = shots.length > 0 && vectors.length > 0;
+	check(
+		"pack.assets",
+		ok,
+		ok ? `截图 ${shots.join(",")}；矢量 ${vectors.join(",")}` : `assets 下需同时有截图与 svg（当前 截图${shots.length} 矢量${vectors.length}）`
+	);
 } catch (error) {
 	check("pack.assets", false, error.message);
+}
+
+// 7. assets 下每个文件都被 files 白名单覆盖（避免发布包漏资产）
+try {
+	const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+	const files = Array.isArray(pkg.files) ? pkg.files : [];
+	const assetsDir = join(ROOT, "assets");
+	const all = existsSync(assetsDir) ? readdirSync(assetsDir).filter((n) => statSync(join(assetsDir, n)).isFile()) : [];
+	const uncovered = all.filter((n) => {
+		const rel = "assets/" + n;
+		return !files.some((f) => rel === f || rel.startsWith(f.replace(/\/+$/, "") + "/"));
+	});
+	check("pack.assets-covered", uncovered.length === 0, uncovered.length === 0 ? `${all.length} 个资产均被覆盖` : "未覆盖: " + uncovered.map((n) => "assets/" + n).join(", "));
+} catch (error) {
+	check("pack.assets-covered", false, error.message);
 }
 
 console.log("");

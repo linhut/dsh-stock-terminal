@@ -11,8 +11,8 @@
  *     peerDependencies 且范围带显式预发布分支、描述必须属实、仓库有真实代码、
  *     prepare 脚本、files 白名单含产物、CI 证明真实可调用）
  *   - DeepSeek Harness 官方文档（defensive-patterns：结果独立上报/公共约定两侧
- *     一致；web-styling：皮肤元数据；settings：ctx.settings.installSection 新 API，
- *     旧 installSettingsSection/settingsNamespace 已移除）
+ *     一致；web-styling：皮肤元数据；settings：0.2.x 用 ctx.settings.configure
+ *     + 客户端 configForms，installSection/settingsScope 已在 0.2 移除）
  *   - dsh-client-ui-skin-center 接线规则（skin.json 的 id/package/wiring.id 正则、
  *     bundleWired 静态事实、SKILL.md 等文本文件须为 UTF-8 无 BOM）
  *
@@ -50,11 +50,16 @@ const SKIN_ID_RE = /^[a-z0-9-]+$/;
 const OFFICIAL_SCOPES = ["@deepseek-ai/"];
 const HARNESS_PEER_ONLY = /^@deepseek-ai\/dsh-/;
 // 客户端服务 → 提供方 bundle（client exports.inject 与 dsh.client.inject 两侧一致）
+// 注意：settingsScope 在 DSH 0.2.x 已删除，改用 configForms（提供方仍是 ui-settings）；
+// settingsScope 只能作 0.1.x 软回退，绝不能写进 exports.inject。
 const CLIENT_SERVICE_PROVIDERS = {
 	"slots": "@deepseek-ai/dsh-client-ui-renderer",
+	"configForms": "@deepseek-ai/dsh-client-ui-settings",
 	"settingsScope": "@deepseek-ai/dsh-client-ui-settings",
 	"remote": "@deepseek-ai/dsh-api-remotes"
 };
+// 允许写进 exports.inject 的硬依赖（0.2.x 服务名）。其余一律软探测。
+const HARD_INJECT_ALLOWLIST = new Set(["slots"]);
 // 需要校验编码的文本文件（相对仓库根）
 const TEXT_FILES = [
 	"package.json",
@@ -64,7 +69,7 @@ const TEXT_FILES = [
 	"lib/index.js",
 	"lib/client.js"
 ];
-const PLUGIN_PKG = "@linxin666/dsh-client-ui-skin-stock";
+const PLUGIN_PKG = "dsh-stock-terminal";
 
 /* ---------- 工具函数 ---------- */
 function g(s) { return "\x1b[32m" + s + "\x1b[0m"; }
@@ -145,6 +150,20 @@ if (pkgRaw.__parseError) {
 	const clientOk = client && typeof client === "object" && client.platform === "web";
 	check("pkg.client", clientOk, clientOk ? "platform=web" : (client ? "platform 应为 web" : "缺少 dsh.client"), false);
 
+	// 2b. DSH 0.2.x 清单字段：manifestVersion / engines.dsh / icon
+	const manifestVersionOk = pkgRaw.dsh && pkgRaw.dsh.manifestVersion === 1;
+	check("pkg.manifest-version", Boolean(manifestVersionOk),
+		manifestVersionOk ? "dsh.manifestVersion=1" : "建议声明 dsh.manifestVersion=1（清单格式锚点）", true);
+	const engines = pkgRaw.engines && typeof pkgRaw.engines === "object" ? pkgRaw.engines : {};
+	check("pkg.engines-dsh", typeof engines.dsh === "string" && engines.dsh.trim() !== "",
+		engines.dsh ? "engines.dsh=" + engines.dsh : "缺少 engines.dsh（市场 Discover 的兼容性筛选字段）", true);
+	if (pkgRaw.icon !== undefined) {
+		const iconOk = typeof pkgRaw.icon === "string" && existsSync(join(ROOT, pkgRaw.icon));
+		check("pkg.icon", iconOk, iconOk ? pkgRaw.icon : "icon 指向的文件不存在: " + pkgRaw.icon, true);
+	} else {
+		check("pkg.icon", true, "未声明 icon（市场回退作者头像）", false);
+	}
+
 	// 3. 官方包依赖声明：
 	//    - harness 运行时包（@deepseek-ai/dsh-*）必须 peerDependencies + 显式预发布分支
 	//    - 稳定 vendored 官方包（@deepseek-ai/schemastery 等）可放 dependencies
@@ -179,6 +198,19 @@ if (pkgRaw.__parseError) {
 
 	// 4. 客户端 bundle require react → peerDependencies.react（与 skin-center 约定一致）
 	const clientSrc = existsSync(join(ROOT, "lib/client.js")) ? readUtf8(join(ROOT, "lib/client.js")) : "";
+
+	// 4b. 客户端入口可解析 + bundle 内部 id 与包名一致（0.2.x 硬门禁）
+	const clientExport = pkgRaw.exports && pkgRaw.exports["./client"];
+	const clientEntry = typeof clientExport === "string" ? clientExport
+		: clientExport && typeof clientExport.default === "string" ? clientExport.default : null;
+	check("pkg.client-entry", Boolean(clientEntry) && existsSync(join(ROOT, clientEntry)),
+		clientEntry ? clientEntry : "exports[\"./client\"] 未声明或不可解析（0.2.x 按此解析客户端 bundle，缺失即启动报错）", true);
+	const bundleIdMatch = clientSrc.match(/__ModuleLoader__\.load\(\s*\{\s*id:\s*["'`]([^"'`]+)["'`]/);
+	const bundleIdOk = Boolean(bundleIdMatch) && bundleIdMatch[1] === pkgRaw.name;
+	check("pkg.client-bundle-id", bundleIdOk,
+		bundleIdMatch
+			? (bundleIdOk ? "id=" + bundleIdMatch[1] : "bundle id " + bundleIdMatch[1] + " ≠ package name " + pkgRaw.name)
+			: "未找到 __ModuleLoader__.load({ id })", true);
 	const usesReact = /require\(\s*["']react["']\s*\)/.test(clientSrc) || /require\(\s*["']react\/jsx-runtime["']\s*\)/.test(clientSrc);
 	if (usesReact) {
 		check("pkg.peer-deps:react", typeof peers.react === "string" && peers.react !== "",
@@ -187,7 +219,9 @@ if (pkgRaw.__parseError) {
 		check("pkg.peer-deps:react", true, "客户端未直接 require react");
 	}
 
-	// 5. dsh.client.inject 与客户端 exports.inject 两侧一致（公共约定）
+	// 5. 客户端 inject 两侧一致 + 硬依赖最小化
+	//    exports.inject 是 cordis 必需服务：写进一个 0.2.x 已删除的服务（如 settingsScope），
+	//    整个客户端插件会停在等待态、apply 永不执行。
 	const clientServices = [...clientSrc.matchAll(/exports\.inject\s*=\s*\[([^\]]*)\]/g)]
 		.flatMap((m) => [...m[1].matchAll(/"([^"]+)"|'([^']+)'/g)].map((x) => x[1] ?? x[2]));
 	const injectList = Array.isArray(client && client.inject) ? client.inject : [];
@@ -197,6 +231,15 @@ if (pkgRaw.__parseError) {
 		missingProviders.length === 0
 			? "dsh.client.inject=[" + injectList.join(", ") + "]"
 			: "客户端使用服务 " + missingProviders.join(", ") + " 但 dsh.client.inject 未声明其提供方 bundle", true);
+	const unexpectedHardDeps = clientServices.filter((svc) => !HARD_INJECT_ALLOWLIST.has(svc));
+	check("client.inject-minimal", unexpectedHardDeps.length === 0,
+		unexpectedHardDeps.length === 0
+			? "exports.inject=[" + clientServices.join(", ") + "]"
+			: "exports.inject 含非白名单硬依赖: " + unexpectedHardDeps.join(", ") + "（改为 ctx.get() 软探测）", true);
+	check("pkg.no-legacy-settings", !clientServices.includes("settingsScope"),
+		clientServices.includes("settingsScope")
+			? "settingsScope 在 0.2.x 已删除，不能写入 exports.inject"
+			: "未硬注入 settingsScope（可作 ctx.get 软回退）", true);
 
 	// 6. prepare 脚本（git 源安装不构建 → 必须有 prepare 自检）
 	const scripts = pkgRaw.scripts && typeof pkgRaw.scripts === "object" ? pkgRaw.scripts : {};
@@ -216,13 +259,15 @@ if (pkgRaw.__parseError) {
 		check("pkg.files-cover-screenshots", true, "无 screenshots.json");
 	}
 
-	// 8. 服务器 settings API 必须是最新官方形态（检测调用点，忽略注释中的历史名词）
+	// 8. 服务器 settings API：0.2.x 用 configure({auto})，installSection 仅作 0.1.x 回退
 	const idxSrc = existsSync(join(ROOT, "lib/index.js")) ? readUtf8(join(ROOT, "lib/index.js")) : "";
 	const legacySettings = /installSettingsSection\s*\(|settingsNamespace\s*\(/.test(idxSrc);
-	const modernSettings = /installSection/.test(idxSrc) && /ctx\.inject\(\s*\[?\s*["']settings["']/.test(idxSrc);
-	check("pkg.settings-api-current", !legacySettings && (modernSettings || !/dsh-settings/.test(idxSrc)),
+	const hasConfigure = /\.settings\.configure\s*\(/.test(idxSrc);
+	const hasInstallSection = /\.installSection\s*\(/.test(idxSrc);
+	check("pkg.settings-api-current", !legacySettings && hasConfigure,
 		legacySettings ? "仍在使用已移除的 installSettingsSection/settingsNamespace（dsh-settings ≥0.1.2-rc.1 不再导出）" :
-		(modernSettings ? "ctx.inject([\"settings\"]) + installSection（最新 API）" : "未使用服务器端 settings（客户端 settingsScope 承载）"), true);
+		hasConfigure ? (hasInstallSection ? "ctx.settings.configure({auto:true}) + installSection 兼容回退" : "ctx.settings.configure({auto:true})（0.2.x 官方形态）") :
+		hasInstallSection ? "仅 installSection（0.2.x 已移除，需补 configure 回退）" : "未使用服务器端 settings", true);
 
 	// 9. 服务器导出 Config schema（插件组合配置官方形态）
 	check("pkg.config-schema", /export\s+const\s+Config\s*=/.test(idxSrc),
@@ -357,6 +402,94 @@ if (existsSync(ciDir)) {
 	ciOk = readdirSync(ciDir).some((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
 }
 check("ci.present", ciOk, ciOk ? ".github/workflows 存在 CI" : "缺少 .github/workflows CI（收录 Checklist 要求 CI 证明真实可调用）", false);
+
+// 18. 路由访问披露（收录惯例：自定义 HTTP 路由无 DSH 访问校验须明说）
+let routeDocOk = false;
+try {
+	const readme = readUtf8(join(ROOT, "README.md"));
+	routeDocOk = readme.includes("路由与访问控制") && readme.includes("同源");
+} catch { routeDocOk = false; }
+check("docs.route-disclosure", routeDocOk,
+	routeDocOk ? "README 含「路由与访问控制」说明" : "README 缺少路由访问披露（自定义路由无 DSH 访问校验需明说）", true);
+
+// 19. 不暴露内部诊断端点（指标/调试端点只允许进日志，不允许挂路由）
+let routeAllowlistOk = false;
+let routeAllowlistDetail = "";
+try {
+	const idx = readUtf8(join(ROOT, "lib/index.js"));
+	const ALLOWED_API = new Set(["quotes", "suggest", "kline", "minute", "stream"]);
+	const found = new Set();
+	// 只认本插件自己的路由前缀，避免把上游 URL（如 Binance /api/v3）误判成本地路由；
+	// 两种写法都认：`${API_PREFIX}/x` 与字面量 `/plugins/dsh-stock/api/x`
+	for (const m of idx.matchAll(/\$\{API_PREFIX\}\/([a-z0-9-]+)/g)) found.add(m[1]);
+	for (const m of idx.matchAll(/["'`]\/plugins\/dsh-stock\/api\/([a-z0-9-]+)/g)) found.add(m[1]);
+	const extra = [...found].filter((n) => !ALLOWED_API.has(n));
+	routeAllowlistOk = extra.length === 0 && found.size >= 5;
+	routeAllowlistDetail = routeAllowlistOk
+		? "仅 " + [...found].sort().join("/") + " 五条业务路由"
+		: (extra.length > 0 ? "出现未申报路由: " + extra.join(", ") : "业务路由不足 5 条（" + [...found].join(",") + "）");
+} catch (error) { routeAllowlistDetail = error.message; }
+check("api.no-internal-route", routeAllowlistOk, routeAllowlistDetail, false);
+
+// 20. 可靠性护栏已接线（熔断 + 指标模块存在，且入口真实引用而非摆设）
+let reliabilityOk = false;
+let reliabilityDetail = "";
+try {
+	const breakerPath = join(ROOT, "lib/core/breaker.js");
+	const metricsPath = join(ROOT, "lib/core/metrics.js");
+	const idx = readUtf8(join(ROOT, "lib/index.js"));
+	const modulesExist = existsSync(breakerPath) && existsSync(metricsPath);
+	const imported = idx.includes("./core/breaker.js") && idx.includes("./core/metrics.js");
+	// 引用之外还要真的用：护栏包装 + 周期汇总
+	const wired = idx.includes("function runGuarded") && idx.includes("startMetricsReporter(metrics");
+	reliabilityOk = modulesExist && imported && wired;
+	reliabilityDetail = reliabilityOk
+		? "core/breaker.js + core/metrics.js 已接入（runGuarded 包装 + 周期汇总）"
+		: [!modulesExist && "缺少 core 模块", !imported && "入口未 import", !wired && "未实际接线"].filter(Boolean).join("；");
+} catch (error) { reliabilityDetail = error.message; }
+check("reliability.guard-wired", reliabilityOk, reliabilityDetail, false);
+
+// 21. 本地存储有界且带版本（localStorage 无界增长 / 无版本 key 是插件常见事故）
+let storageOk = false;
+let storageDetail = "";
+try {
+	const idx = readUtf8(join(ROOT, "lib/client.js"));
+	const hasVersionedKeys = /WATCHLIST_KEY\s*=\s*"dsh\.stock\.[A-Za-z]+\.v\d+"/.test(idx);
+	const hasDictCap = /USER_DICT_MAX\s*=\s*\d+/.test(idx) && /slice\(0,\s*USER_DICT_MAX\)/.test(idx);
+	const hasSanitize = /userDict:\s*loadJSON\(USER_DICT_KEY/.test(idx) && /typeof it\.sym === "string"/.test(idx);
+	storageOk = hasVersionedKeys && hasDictCap && hasSanitize;
+	storageDetail = storageOk
+		? "存储 key 带版本号；词典增量有上限（USER_DICT_MAX）并在读取时逐字段校验"
+		: [!hasVersionedKeys && "存储 key 缺少 .vN 版本后缀", !hasDictCap && "本地词典缺少上限/截断", !hasSanitize && "读取本地词典未做字段校验"].filter(Boolean).join("；");
+} catch (error) { storageDetail = error.message; }
+check("storage.bounded", storageOk, storageDetail, false);
+
+// 22. SSE 头与兜底（no-transform 缺失 → 0.2.2 上可能被 gzip 缓冲；看门狗是最后一道保险）
+let streamOk = false;
+let streamDetail = "";
+try {
+	const idx = readUtf8(join(ROOT, "lib/index.js"));
+	const client = readUtf8(join(ROOT, "lib/client.js"));
+	const hasHeaders = idx.includes("text/event-stream; charset=utf-8")
+		&& /no-cache,\s*no-transform/.test(idx)
+		&& idx.includes('"x-accel-buffering": "no"');
+	const hasHeartbeat = /STREAM_HEARTBEAT_MS\s*=\s*\d+/.test(idx) && idx.includes(": ping");
+	const hasCap = /STREAM_MAX_CONNECTIONS\s*=\s*\d+/.test(idx) && idx.includes("too-many-streams");
+	// 客户端必须有看门狗回退，否则被缓冲时界面会静默停在旧价
+	const hasWatchdog = client.includes("function createQuoteStream")
+		&& /watchdogMs/.test(client)
+		&& client.includes('fail("watchdog")');
+	streamOk = hasHeaders && hasHeartbeat && hasCap && hasWatchdog;
+	streamDetail = streamOk
+		? "SSE 头含 no-transform / 心跳 / 连接上限；客户端有看门狗回退"
+		: [
+			!hasHeaders && "缺少 text/event-stream 或 no-transform / x-accel-buffering",
+			!hasHeartbeat && "缺少心跳",
+			!hasCap && "缺少连接数上限",
+			!hasWatchdog && "客户端缺少看门狗回退"
+		].filter(Boolean).join("；");
+} catch (error) { streamDetail = error.message; }
+check("stream.sse-guard", streamOk, streamDetail, false);
 
 /* ---------- 汇总 ---------- */
 const fails = results.filter((x) => !x.ok);

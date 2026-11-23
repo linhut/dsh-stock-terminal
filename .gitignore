@@ -25,5 +25,9 @@ tools/*
 # 内部上线/事故记录（不随仓库同步）
 HANDOFF.md
 
+# 内部设计文档（不随仓库同步）
+OPTIMIZATION-DESIGN-*.md
+DATA-PIPELINE-DESIGN.md
+
 # Windows
 Thumbs.db

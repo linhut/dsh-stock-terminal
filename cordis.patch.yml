@@ -6,4 +6,4 @@
 # 挂宿主路由与浏览器 bundle）。
 - insert:
     - id: ui-skin-stock
-      name: '@linxin666/dsh-client-ui-skin-stock'
+      name: 'dsh-stock-terminal'
