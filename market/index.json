@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "title": {
+    "en": "dsh-stock-terminal",
+    "zh": "股市行情终端"
+  },
+  "description": {
+    "en": "Custom plugin market index for dsh-stock-terminal (format 1).",
+    "zh": "dsh-stock-terminal 自定义插件市场索引（format 1）。"
+  },
+  "metadata": {
+    "categories": {
+      "theme": {
+        "title": {
+          "en": "Themes & Appearance",
+          "zh": "主题与外观"
+        }
+      }
+    },
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "dsh-stock-terminal",
+      "title": {
+        "en": "Stock Terminal",
+        "zh": "股市行情终端"
+      },
+      "description": {
+        "en": "Stock market skin for DSH Web GUI: ticker tape, watchlist, portfolio P&L and K-line chart. Aggregated quotes (Tencent / Sina fallback / Binance / Yahoo / Frankfurter), SSE push with polling watchdog, per-source circuit breaker and a local symbol dictionary.",
+        "zh": "DSH Web GUI 股市行情皮肤：跑马灯、自选、持仓盈亏、K 线图；腾讯/新浪兜底/Binance/Yahoo/Frankfurter 聚合行情，SSE 推送（看门狗回退轮询）、按源熔断与本地词典。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxODAiIGhlaWdodD0iMTgwIiB2aWV3Qm94PSIwIDAgMTgwIDE4MCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJkc2gtc3RvY2stdGVybWluYWwiPgogIDxyZWN0IHg9IjQiIHk9IjQiIHdpZHRoPSIxNzIiIGhlaWdodD0iMTcyIiByeD0iMzgiIGZpbGw9IiNlMDJlM2QiLz4KICA8ZyBmaWxsPSIjZmZmZmZmIj4KICAgIDxyZWN0IHg9IjQwIiB5PSI3MCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjQ0IiByeD0iMyIvPgogICAgPHJlY3QgeD0iNDciIHk9IjUwIiB3aWR0aD0iNCIgaGVpZ2h0PSI4NCIgcng9IjIiLz4KICAgIDxyZWN0IHg9IjgxIiB5PSI4OCIgd2lkdGg9IjE4IiBoZWlnaHQ9IjM0IiByeD0iMyIvPgogICAgPHJlY3QgeD0iODgiIHk9IjY0IiB3aWR0aD0iNCIgaGVpZ2h0PSI3NiIgcng9IjIiLz4KICAgIDxyZWN0IHg9IjEyMiIgeT0iNTgiIHdpZHRoPSIxOCIgaGVpZ2h0PSI0MCIgcng9IjMiLz4KICAgIDxyZWN0IHg9IjEyOSIgeT0iNDIiIHdpZHRoPSI0IiBoZWlnaHQ9IjcyIiByeD0iMiIvPgogIDwvZz4KPC9zdmc+Cg==",
+      "author": "Jose AI (https://www.linhut.cn)",
+      "homepage": "https://github.com/linhut/dsh-stock-terminal",
+      "repository": {
+        "url": "https://github.com/linhut/dsh-stock-terminal"
+      },
+      "metadata": {
+        "category": "theme",
+        "keywords": [
+          "stock",
+          "ticker",
+          "watchlist",
+          "portfolio",
+          "kline",
+          "sse",
+          "dsh-plugin",
+          "行情"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "1.8.0",
+          "publishTimestamp": 1795421882,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/linhut/dsh-stock-terminal",
+            "commit": "8ea25c5081efd90eeae3102b83619ff83684ba23"
+          },
+          "engines": {
+            "dsh": ">=0.1.2-rc.1 <0.3.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 #   2. 产物自检（verify，含 node --check 语法 + files 白名单自洽）
 #   3. 单元测试（node --test：真实 apply → 注册路由 → 执行 handler → 断言）
 #   4. 打包 dry-run：确认发布 tarball 包含 lib/ 与皮肤元数据
+#   5. 市场索引：用官方 parseMarketIndex 校验 market/index.json（format 1）
 # Node 24 一并纳入：DSH 0.2.2+ 要求 >=24.9.0，提前暴露语法/API 兼容问题。
 
 name: ci
@@ -67,3 +68,22 @@ jobs:
             }
             console.log('tarball contains all required files (' + files.length + ' entries)');
           "
+
+  market-index:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install official format-1 validator
+        run: npm install --prefix /tmp/market-validator --no-save --no-audit --no-fund @deepseek-ai/dsh-plugin-market-index@0.2.2-rc.5
+
+      - name: Validate market/index.json (official parseMarketIndex)
+        env:
+          DSH_MARKET_VALIDATOR: /tmp/market-validator/node_modules/@deepseek-ai/dsh-plugin-market-index/lib/index.js
+        run: node market/validate.mjs

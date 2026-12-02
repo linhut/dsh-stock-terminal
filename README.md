@@ -117,15 +117,24 @@ git clone https://github.com/linhut/dsh-stock-terminal.git \
 
 DSH 官方插件市场（dsh-market）的插件目录来自 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 精选列表（线上 https://awesome-dsh-plugin.com/plugins.json 实时生成）。
 
-本插件已提交收录 [PR #1766](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/1766)，合并后（通常 1 天内）即可在 **设置 → 插件市场** 搜索 `stock` 一键安装。
+本插件收录 [PR #1766](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/1766) **已于 2026-08-18 合并**，可在 **设置 → 插件市场** 搜索 `stock` 安装（官方目录从 GitHub 仓库生成，不依赖 npm registry）。
 
-> ⚠️ **包名与 npm 可用性（2026-11-23 更新）**
+DSH 0.2.1+ 还支持**自定义索引源**：在 **设置 → 插件 → Discover → Index sources** 填入
+
+```
+https://raw.githubusercontent.com/linhut/dsh-stock-terminal/main/market/index.json
+```
+
+即可安装 `dsh-stock-terminal@1.8.0`。该索引为官方 format 1，git 源固定到 v1.8.0 的 40 位 commit SHA
+（不依赖 npm）、图标内嵌 data URL 完全自包含；由官方 `@deepseek-ai/dsh-plugin-market-index`
+的 `parseMarketIndex` 校验，CI 每次提交自动验证。
+
+> ⚠️ **包名与 npm 可用性（2026-12-02 更新）**
 > 旧包名 `@linxin666/dsh-client-ui-skin-stock` 已于 2026-08-19 从 npm registry 下架（E404）；
 > 自 **1.7.0** 起包名统一为无 scope 的 **`dsh-stock-terminal`**（与仓库名、profile 依赖键、市场条目一致），
 > 旧名不再使用。**npm 尚未发布新名**，因此依赖 registry 的方式暂不可用：
-> - ✅ 方式一（`github:` git 源）**不经过 registry**，可用
-> - ✅ 方式二（手动）/ 方式四（本地脚本）可用
-> - ⏳ 方式三（插件市场）待 npm 发布 + 收录合并后可用
+> - ✅ 方式一（`github:` git 源）、方式二（手动）、方式三（插件市场 / 自定义索引，git 源）、方式四（本地脚本）均可用
+> - ⏳ `npm install dsh-stock-terminal` 待 npm 发布后可用
 >
 > **从旧版本升级**（包名变了，必须清掉旧接线，否则会出现两条 entry）：
 > 1. 删旧依赖与旧目录：

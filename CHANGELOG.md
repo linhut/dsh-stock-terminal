@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+- 新增 `market/index.json`（DSH 0.2.1+ 插件市场索引 format 1）：git 源固定到 v1.8.0 的
+  40 位 commit SHA（不依赖 npm 发布）、`publishTimestamp` 为 Unix 秒、图标内嵌 data URL；
+  已用官方 `@deepseek-ai/dsh-plugin-market-index` 的 `parseMarketIndex` 校验，
+  CI 新增独立 job 防止后续改动破坏格式。
+- 核实 awesome-dsh-plugin 收录 [PR #1766](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/1766)
+  已于 2026-08-18 合并（收录条目 `category: theme`、描述仍准确，无需修正），
+  README「方式三」更新为官方市场 + 自定义索引源两种可用路径。
+
 ## [v1.8.0] - 2026-11-23
 
 > 版本号说明：v1.7.0–v1.7.2 已由 9 月的另一条并行开发线发布（设置权威持久化、
