@@ -45,11 +45,16 @@ jobs:
         run: npm test
 
       - name: Pack dry-run (files whitelist self-consistency)
+        # npm 10 对 pack 的 prepare 不理会 --ignore-scripts，verify-pack 的
+        # stdout 仍会混进 --json 输出；故从 "[{" 处截取真正的 JSON 数组。
         run: |
           npm pack --dry-run --json > pack.json
           node -e "
             const fs = require('node:fs');
-            const json = JSON.parse(fs.readFileSync('pack.json', 'utf8'));
+            const text = fs.readFileSync('pack.json', 'utf8');
+            const at = text.search(/\[\s*\{/);
+            if (at < 0) { console.error('pack output has no JSON array'); process.exit(1); }
+            const json = JSON.parse(text.slice(at));
             const files = json[0].files.map((f) => f.path);
             const required = [
               'lib/index.js',
