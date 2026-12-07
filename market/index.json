@@ -54,6 +54,18 @@
       },
       "versions": [
         {
+          "version": "1.8.1",
+          "publishTimestamp": 1796629148,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/linhut/dsh-stock-terminal",
+            "commit": "22bfad23166b19ea7938a42ee26a815186e4c3f8"
+          },
+          "engines": {
+            "dsh": ">=0.1.2-rc.1 <0.3.0-0"
+          }
+        },
+        {
           "version": "1.8.0",
           "publishTimestamp": 1795421882,
           "source": {
