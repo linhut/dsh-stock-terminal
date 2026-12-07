@@ -5,6 +5,27 @@
 
 ## [Unreleased]
 
+## [v1.8.1] - 2026-12-07
+
+### ✨ 新增：标题栏显示名可自定义
+
+- 标题栏左侧的「股市行情 · DeepSeek 在线」不再写死：**设置 → 股市行情 → 行情设置 → 显示名称** 可改，
+  输入即时生效并同步作用于标题栏与浏览器标签页；「恢复默认」一键回到内置文案
+- 值经宿主 Config 持久化（0.2.x `configForms`，0.1.x 回落 `settingsScope`），
+  localStorage 仅作启动缓存；写入节流 250ms，避免逐字符写 `settings.yaml`
+- 宿主 schema 新增 `title`（`string`，≤40，默认 `""`）；宿主默认空串时不覆盖浏览器里已保存的自定义名
+- 标题栏名字加 tooltip，指向该设置入口
+
+### 🔧 市场索引
+
+- `market/index.json` 新增 1.8.1 版本条目（git 源固定到 1.8.1 的 40 位 commit SHA），
+  保留 1.8.0 条目以便回退
+
+### ✅ 验证
+
+- `node --test`：**65/65 通过**（新增 `tests/title-setting.test.js` 8 项）
+- 合规门禁 21/21、产物自检 `tools/verify-pack.mjs`、`market/validate.mjs` 官方校验
+
 - 新增 `market/index.json`（DSH 0.2.1+ 插件市场索引 format 1）：git 源固定到 v1.8.0 的
   40 位 commit SHA（不依赖 npm 发布）、`publishTimestamp` 为 Unix 秒、图标内嵌 data URL；
   已用官方 `@deepseek-ai/dsh-plugin-market-index` 的 `parseMarketIndex` 校验，
