@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### ✨ 新增：Bitget 加密行情 / K 线备用源
+
+- 加密货币报价优先走 Binance；Binance 不可用或缺少某品种时，自动按单符号向 Bitget 补齐，
+  正常路径零额外请求。字段换算：`lastPrice`→现价、`openPrice24h`→开盘、`price24hPcnt`（小数）×100→涨跌%。
+- 加密日/周/月 K 在 Binance 失败时回退 Bitget（原生 `1D/1W/1M`）；Bitget 单页最多 90 根，
+  按 `endTime` 向前翻页凑够请求根数（日 K 默认 120 / 放大后 320）。
+- 浏览器直连降级路径采用相同的 Binance → Bitget 顺序。
+- Bitget 作为独立数据源接入既有熔断/指标护栏（`runGuarded("bitget")`），与 Binance 互不影响。
+
 ## [v1.8.1] - 2026-12-07
 
 ### ✨ 新增：标题栏显示名可自定义
